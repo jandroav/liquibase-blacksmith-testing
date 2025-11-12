@@ -1,0 +1,87 @@
+name: Blacksmith Sticky Disk Demo
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-with-stickydisk:
+    runs-on: ubuntu-latest-8-cores
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Sticky Disk 1: Maven local repository for dependencies
+      - name: Setup Maven Dependencies Sticky Disk
+        uses: useblacksmith/stickydisk@v1
+        with:
+          key: maven-deps-${{ runner.os }}
+          path: ~/.m2/repository
+
+      # Sticky Disk 2: Workspace content
+      - name: Setup Workspace Sticky Disk
+        uses: useblacksmith/stickydisk@v1
+        with:
+          key: workspace-${{ github.repository }}
+          path: ${{ github.workspace }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Cache Info - Before Build
+        run: |
+          echo "=== Maven Repository Size ==="
+          du -sh ~/.m2/repository 2>/dev/null || echo "Maven repo not yet created"
+          echo ""
+          echo "=== Workspace Size ==="
+          du -sh ${{ github.workspace }}
+          echo ""
+          echo "=== Disk Space ==="
+          df -h
+
+      - name: Build with Maven
+        run: |
+          echo "Starting Maven build..."
+          mvn clean install -B -V
+          echo "Build completed successfully!"
+
+      - name: Run Tests
+        run: mvn test -B
+
+      - name: Package Application
+        run: mvn package -B
+
+      - name: Cache Info - After Build
+        run: |
+          echo "=== Maven Repository Size ==="
+          du -sh ~/.m2/repository
+          echo ""
+          echo "=== Workspace Size ==="
+          du -sh ${{ github.workspace }}
+          echo ""
+          echo "=== Target Directory Size ==="
+          du -sh target/
+          echo ""
+          echo "=== Disk Space ==="
+          df -h
+          echo ""
+          echo "=== Sticky Disk Contents ==="
+          echo "Maven repository has $(find ~/.m2/repository -type f | wc -l) files"
+          echo "Workspace has $(find ${{ github.workspace }} -type f | wc -l) files"
+
+      - name: Display Build Artifacts
+        run: |
+          echo "=== Build Artifacts ==="
+          ls -lh target/*.jar 2>/dev/null || echo "No JAR files found"
+
+      - name: Run Application
+        run: |
+          echo "=== Running Application ==="
+          java -jar target/blacksmith-testing-1.0-SNAPSHOT.jar
